@@ -889,14 +889,15 @@ runs evaluated on the same subset and with the same number of replicates and pas
 
 The benchmark is a plain LSTM: one network with the architecture of Section 6 and the training
 settings of Section 7, with dropout switched off at prediction, no ensemble and no recalibration.
-It uses the same windows, periods and night constraint as the full method. Like each network of the
-ensemble, it is trained on one bootstrap replicate of the training windows. It is run in two forms,
-one network shared by the five sites and one network per site, each with three random seeds.
+It uses the same windows, periods and night constraint as the full method, and is trained on all
+original training windows, without resampling. It is run in two forms, one network shared by the
+five sites and one network per site, each with three random seeds.
 
 The benchmark gives a single value per forecast hour and therefore no interval, so CP, MPIW, PINW
 and CWC are not defined for it. It is compared with the full method on RMSE, MAE and R², and on the
 CRPS, which for a single value equals the MAE. Differences between the plain LSTM and the full
-method therefore show what the uncertainty layer adds to the same network.
+method therefore show what the bootstrap ensemble, MC Dropout and recalibration add together to
+the same network architecture.
 
 ## 11. Reproducibility
 
