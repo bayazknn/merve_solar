@@ -79,7 +79,29 @@ metric (RMSE, MAE, CRPS).
 
 ## 3. All results in one table
 
-Test year, daylight hours, mean ± sd over seeds.
+An **arm** is one version of the model. Each arm changes the final method only in the way described
+here; everything else (network layers, input variables, training settings, test period) stays the
+same.
+
+| Arm | Trained on | How it makes the forecast | Difference from the final method |
+|---|---|---|---|
+| **Final method** (shared, MC-Dropout) | All five provinces together: one shared model | 6 networks, each run 100 times with dropout **on** = 600 values per hour | None: this is the reference |
+| Per province, MC-Dropout | Each province separately: five models, each tested on its own province | Same as the final method: 600 values per hour | Training data only |
+| Shared, normal dropout | All five provinces together | 6 networks, each run once with dropout **off** = 6 values per hour | No MC-Dropout |
+| Per province, normal dropout | Each province separately | 6 networks per province, each run once with dropout off = 6 values per hour | Training data, and no MC-Dropout |
+| **Plain LSTM benchmark**, shared | All five provinces together | 1 network, run once with dropout off = 1 value per hour, so no 95% range | No ensemble, no MC-Dropout, no conformal correction |
+| Plain LSTM benchmark, per province | Each province separately | 1 network per province, run once with dropout off = 1 value per hour, so no 95% range | Training data, and no ensemble, MC-Dropout or conformal correction |
+| Shared, MC-Dropout, daylight-only loss | All five provinces together | Same as the final method: 600 values per hour | In training, errors are counted only for hours with the sun above the horizon. The input still includes the night hours |
+| Shared, MC-Dropout, no province code | All five provinces together | Same as the final method: 600 values per hour | The model is not told which province the data come from |
+
+- **Shared** and **per province** say which data a model is trained on. Every arm is tested on the
+  same hours of all five provinces.
+- **MC-Dropout** and **normal dropout** differ only when forecasting. In training, dropout is on in
+  every arm.
+- **The 6 networks** of an ensemble are each trained on a different resample of the training data.
+  The single network of the plain LSTM is trained on all of the training data, without resampling.
+
+The results below are for the test year, daylight hours, mean ± sd over seeds.
 
 | Arm | RMSE | MAE | R² | CRPS | CP | MPIW | Raw CP | Raw MPIW | k | Bias |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -89,8 +111,8 @@ Test year, daylight hours, mean ± sd over seeds.
 | Per province, normal dropout | 86.65 ± 0.06 | 59.88 ± 0.16 | 0.905 | 58.52 ± 0.01 | 0.957 | 404.3 | 0.312 | 60.6 | 6.73 | +1.6 |
 | **Plain LSTM benchmark**, shared | 86.56 ± 0.18 | 58.27 ± 0.69 | 0.905 | 58.27 ± 0.69 | n/a | n/a | n/a | n/a | n/a | +1.0 |
 | Plain LSTM benchmark, per province | 87.22 ± 0.58 | 59.32 ± 0.62 | 0.904 | 59.32 ± 0.62 | n/a | n/a | n/a | n/a | n/a | +4.0 |
-| Daylight-only loss | 85.59 ± 0.17 | 56.84 ± 0.52 | 0.907 | 44.91 ± 0.19 | 0.952 | 376.7 | 0.793 | 182.6 | 2.07 | +1.3 |
-| No province code | 86.93 ± 0.66 | 58.76 ± 0.19 | 0.904 | 43.95 ± 0.18 | 0.953 | 343.4 | 0.819 | 196.0 | 1.76 | +3.3 |
+| Shared, MC-Dropout, daylight-only loss | 85.59 ± 0.17 | 56.84 ± 0.52 | 0.907 | 44.91 ± 0.19 | 0.952 | 376.7 | 0.793 | 182.6 | 2.07 | +1.3 |
+| Shared, MC-Dropout, no province code | 86.93 ± 0.66 | 58.76 ± 0.19 | 0.904 | 43.95 ± 0.18 | 0.953 | 343.4 | 0.819 | 196.0 | 1.76 | +3.3 |
 
 The final method is shown over seeds 42 and 43, as in the design. The benchmark comparison also
 uses its seed-44 run (`final_s44`), so that all three benchmark seeds are paired. The plain LSTM
