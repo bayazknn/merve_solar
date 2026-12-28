@@ -1,6 +1,7 @@
 """Methodology figures that explain individual components, one figure per section.
 
     uv run python scripts/12_methodology_explainers.py
+    uv run python scripts/12_methodology_explainers.py --only metrics   # Figure 7, any machine
 
 Writes four figures to outputs/methodology/figures/, each as .png and .pdf:
 
@@ -15,12 +16,14 @@ Writes four figures to outputs/methodology/figures/, each as .png and .pdf:
                            relative to the interval, per site.
     probabilistic_metrics  Section 10.3: coverage vs width, CRPS as an area, and the CWC
                            multiplier. Panels (a) and (b) are illustrative (fixed seed); panel
-                           (c) marks the reference run's daylight CP.
+                           (c) marks the final model's daylight test CP before and after
+                           recalibration (outputs/final_reference/final_seeds.csv).
 
 Panel (a) of network_architecture needs only the config; the embedding table needs the run's
 checkpoints and interval_reading needs its test_predictions.npz (both gitignored), so run this
 on the machine that ran the reference experiment.
 """
+import argparse
 import sys
 from pathlib import Path
 
@@ -434,7 +437,11 @@ def figure_interval_reading(pred) -> None:
 # Figure: probabilistic metrics
 # --------------------------------------------------------------------------------------------
 
-def figure_metrics(cp_reference) -> None:
+def _cwc_multiplier(cp):
+    return np.where(cp < 0.95, 1 + np.exp(-50 * (cp - 0.95)), 1.0)
+
+
+def figure_metrics(cp_raw, cp_final) -> None:
     rng = np.random.default_rng(SEED)
     n = 60
     truth_mean = 500 + 120 * np.sin(np.linspace(0, 3 * np.pi, n))
@@ -465,7 +472,7 @@ def figure_metrics(cp_reference) -> None:
                      x=0.0, ha="left", fontsize=8, fontweight="semibold")
 
         b, c = bottom.subplots(1, 2)
-        samples = np.sort(np.clip(rng.normal(650, 160, 800), 0, None))
+        samples = np.sort(np.clip(rng.normal(650, 160, 600), 0, None))
         cdf = np.arange(1, samples.size + 1) / samples.size
         obs = 820
         grid = np.linspace(150, 1150, 1001)
@@ -473,12 +480,13 @@ def figure_metrics(cp_reference) -> None:
         step = (grid >= obs).astype(float)
         b.fill_between(grid, F, step, color=TARGET_COLOR, alpha=0.25, lw=0,
                        label="gap between F and step; CRPS = ∫(F − step)²")
-        b.plot(samples, cdf, color=TARGET_COLOR, lw=1.3, label="forecast CDF F (800 samples)")
+        b.plot(samples, cdf, color=TARGET_COLOR, lw=1.3, label="forecast CDF F (600 samples)")
         b.plot(grid, step, color=ps.INK, lw=1.1, label=f"observation, y = {obs} W/m²")
         crps = (np.abs(samples - obs).mean()
                 - np.abs(samples[:, None] - samples[None, :]).mean() / 2)
         b.text(0.03, 0.97, f"CRPS = {crps:.0f} W/m²\n|mean − y| = {abs(samples.mean() - obs):.0f} W/m²",
                transform=b.transAxes, ha="left", va="top", fontsize=6.3)
+        print(f"Figure 7(b): CRPS {crps:.1f}, |mean - y| {abs(samples.mean() - obs):.1f}")
         b.set_xlim(150, 1150)
         b.set_ylim(0, 1.02)
         b.set_xlabel("Irradiance (W/m²)")
@@ -487,14 +495,15 @@ def figure_metrics(cp_reference) -> None:
         b.legend(loc="lower right", frameon=False, fontsize=5.8)
 
         cp = np.linspace(0.80, 1.0, 401)
-        mult = np.where(cp < 0.95, 1 + np.exp(-50 * (cp - 0.95)), 1.0)
-        c.plot(cp, mult, color=INPUT_COLOR, lw=1.5)
-        m_ref = 1 + np.exp(-50 * (cp_reference - 0.95))
-        c.plot([cp_reference], [m_ref], "o", color=MISS_COLOR, ms=4)
-        c.annotate(f"reference run, daylight\nCP = {cp_reference:.3f} → × {m_ref:.1f}",
-                   xy=(cp_reference, m_ref), xytext=(0.84, 12), fontsize=6.2,
-                   color=ps.INK_SECONDARY,
-                   arrowprops=dict(arrowstyle="-", lw=0.6, color=ps.INK_MUTED))
+        c.plot(cp, _cwc_multiplier(cp), color=INPUT_COLOR, lw=1.5)
+        for value, label, xytext in [(cp_raw, "before recalibration", (0.85, 1100)),
+                                     (cp_final, "final model", (0.865, 1.25))]:
+            m = float(_cwc_multiplier(value))
+            print(f"Figure 7(c): {label} CP {value:.4f}, multiplier {m:.1f}")
+            c.plot([value], [m], "o", color=MISS_COLOR, ms=4)
+            c.annotate(f"{label}\nCP = {value:.3f}, × {m:.0f}", xy=(value, m), xytext=xytext,
+                       fontsize=6.2, color=ps.INK_SECONDARY,
+                       arrowprops=dict(arrowstyle="-", lw=0.6, color=ps.INK_MUTED))
         c.axvline(0.95, color=ps.INK_MUTED, lw=0.7, ls=":")
         c.set_yscale("log")
         c.set_xlim(0.80, 1.0)
@@ -506,7 +515,18 @@ def figure_metrics(cp_reference) -> None:
         plt.close(fig)
 
 
+def _final_metrics_figure() -> None:
+    seeds = pd.read_csv(OUTPUTS_DIR / "final_reference" / "final_seeds.csv").set_index("seed")
+    figure_metrics(float(seeds.loc["mean", "test_CP_raw"]), float(seeds.loc["mean", "test_CP"]))
+
+
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--only", choices=["metrics"], help="draw Figure 7 only; needs no saved run")
+    if parser.parse_args().only == "metrics":
+        _final_metrics_figure()
+        return
     config = ExperimentConfig.from_json(RUN_DIR / "config.json")
     FIG_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -518,9 +538,7 @@ def main() -> None:
     figure_penalty(config, y_mean, y_std)
     pred = np.load(RUN_DIR / "metrics" / "test_predictions.npz")
     rows, n_miss, n_lit = figure_interval_reading(pred)
-    summary = pd.read_csv(RUN_DIR / "metrics" / "results_summary.csv")
-    cp_ref = float(summary.query("group == 'Aggregate' and subset == 'daylight'")["CP"].iloc[0])
-    figure_metrics(cp_ref)
+    _final_metrics_figure()
 
     for name, below, inside, above in rows:
         print(f"{name:10s} below {below:.4f} inside {inside:.4f} above {above:.4f}")

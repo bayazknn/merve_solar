@@ -815,22 +815,19 @@ its observation, 1 − α = 0.95 the nominal coverage and *N* the number of elem
 
 where the range in PINW is taken over the subset and the CRPS uses the *S* = *B* × *M* pooled
 forecasts ŷ<sub>*i*</sub><sup>(*j*)</sup> of each element. Table 5 explains each metric and
-gives its daylight value for an earlier run.
+gives its daylight value for the final model.
 
-**[To be regenerated on the final model: the values in Table 5, in the CWC and CRPS
-paragraphs below and in Figure 7(c) come from an earlier run (two LSTM layers of 64 units,
-8 networks, no recalibration).]**
+**Table 5.** Probabilistic metrics, with the pooled daylight test values of the final model after
+recalibration (mean over five seeds).
 
-**Table 5.** Probabilistic metrics, with the pooled daylight values of the earlier run.
-
-| Metric | Question it answers | Ideal | Earlier run | Reading |
+| Metric | Question it answers | Ideal | Final model | Reading |
 |---|---|---|---|---|
-| CP (coverage probability) | What share of observations fall inside the interval? | 0.95 | 0.941 | 5.9% of observations missed instead of 5%: the interval is slightly too narrow |
-| Reliability | How far is CP from 0.95? | 0 | 0.008 | Distance only; does not say whether the interval is too narrow or too wide |
-| MPIW (W/m²) | How wide is the interval on average? | As small as possible at CP ≈ 0.95 | 390 | On average the interval spans 390 W/m² |
-| PINW | How wide, relative to the range of the observations? | As small as possible at CP ≈ 0.95 | 0.377 | The interval spans 38% of the observed range (1,033 W/m²); comparable across sites |
-| CWC | Width, penalised for under-coverage | PINW itself (no penalty) | 0.954 | PINW multiplied by 2.53 for falling 0.008 short of the nominal coverage |
-| CRPS (W/m²) | How far is the whole forecast distribution from the observation? | 0 | 53.4 | Comparable with MAE; the point forecast's daylight MAE is 76.0 W/m² |
+| CP (coverage probability) | What share of observations fall inside the interval? | 0.95 | 0.952 | 4.8% of observations missed against a nominal 5%: coverage is close to nominal |
+| Reliability | How far is CP from 0.95? | 0 | 0.002 | Distance only; does not say whether the interval is too narrow or too wide |
+| MPIW (W/m²) | How wide is the interval on average? | As small as possible at CP ≈ 0.95 | 340 | On average the interval spans 340 W/m² |
+| PINW | How wide, relative to the range of the observations? | As small as possible at CP ≈ 0.95 | 0.329 | The interval spans 33% of the observed range (1,033 W/m²); comparable across sites |
+| CWC | Width, penalised for under-coverage | PINW itself (no penalty) | 0.329 | Equal to PINW: coverage is above 0.95, so there is no penalty |
+| CRPS (W/m²) | How far is the whole forecast distribution from the observation? | 0 | 43.5 | Comparable with MAE; the point forecast's daylight MAE is 58.2 W/m² |
 
 **CP and Reliability** measure calibration. CP is the first number to check: if it is clearly
 below 0.95 the interval is over-confident, and the widths below describe an interval that does
@@ -845,8 +842,10 @@ better only if both have CP close to 0.95.
 
 **CWC** combines the two into one number. When CP reaches 0.95 it equals PINW; when CP falls
 short, PINW is multiplied by 1 + exp(50 × shortfall), so every 0.01 of missing coverage multiplies
-the penalty term by e<sup>0.5</sup> ≈ 1.65 (Figure 7c). The earlier run's shortfall of 0.0085
-gives a factor of 2.53, turning a PINW of 0.377 into a CWC of 0.954. Two consequences follow. CWC
+the penalty term by e<sup>0.5</sup> ≈ 1.65 (Figure 7c). The final model has no
+shortfall, so its CWC equals its PINW of 0.329. Before recalibration its CP was 0.819, a shortfall
+of 0.131 that multiplies PINW by about 700, even though the interval was narrower. Two
+consequences follow. CWC
 is dominated by coverage whenever CP < 0.95, so it mostly re-expresses CP; and it jumps at
 CP = 0.95, where the factor drops from 2 to 1, so a run marginally below nominal coverage scores
 more than twice as badly as one marginally above it. It is therefore reported for comparability with
@@ -859,19 +858,19 @@ observed value (Figure 7b). It is low when much of the forecast probability lies
 happened. The first term of Eq. 17 is the mean absolute error of the individual forecasts; the
 second subtracts half their mean spread, so spread is credited only insofar as it covers the
 error. For a single deterministic forecast the spread is zero and CRPS reduces to the absolute
-error. CRPS is therefore in W/m² and directly comparable with the MAE of a point forecast. In
-the earlier run, the daylight CRPS of 53.4 W/m² is lower than the MAE of the model's own point
-forecast (76.0 W/m²): the distribution carries information that its mean alone does not.
+error. CRPS is therefore in W/m² and directly comparable with the MAE of a point forecast. For
+the final model, the daylight CRPS of 43.5 W/m² is lower than the MAE of its own point forecast
+(58.2 W/m²): the distribution carries information that its mean alone does not.
 
 ![Coverage, width, CRPS and CWC illustrated](outputs/methodology/figures/probabilistic_metrics.png)
 
 **Figure 7.** The probabilistic metrics. (a) The same point forecasts and observations with three
 interval widths: coverage alone rewards the widest interval, width alone the narrowest; values are
-illustrative. (b) CRPS for one forecast: the cumulative distribution of 800 forecasts (orange)
+illustrative. (b) CRPS for one forecast: the cumulative distribution of 600 forecasts (orange)
 and the observation as a step (black); the CRPS integrates the squared gap between them over all
-irradiance values, here 111 W/m², against an absolute error of the mean of 181 W/m²
-(illustrative). (c) The CWC multiplier applied to PINW as a function of CP; the point marks the
-earlier run's daylight CP of 0.941.
+irradiance values, here 109 W/m², against an absolute error of the mean of 176 W/m²
+(illustrative). (c) The CWC multiplier applied to PINW as a function of CP; the points mark
+the final model's daylight CP before (0.819) and after (0.952) recalibration.
 
 **How to use them.** A run is judged in the following order, on daylight hours, and only against
 runs evaluated on the same subset and with the same number of replicates and passes:
