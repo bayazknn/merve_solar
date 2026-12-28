@@ -6,13 +6,15 @@
 DIR is a run's metrics/ folder with calibration_predictions.npz (validation forecasts BEFORE the
 conformal correction; not in git) and conformal_grid.csv (the correction factors). Two tables are
 taken from it and committed in outputs/final_reference/, so the charts can be redrawn anywhere:
-validation_example_days.csv and validation_interval_stats.csv.
+validation_days.csv and validation_interval_stats.csv.
 
-Six charts (.png, .pdf) in "outputs/final_reference/figures/shown in the paper/validation/":
-validation_all_provinces, and validation_<province> for each province.
+Six charts (.png, .pdf) in "outputs/final_reference/figures/shown in the paper/validation/", each
+covering EVERY day of the validation period, 5 September 2024 to 10 June 2025 (279 days):
 
-Days are fixed by the calendar: 15-21 of the middle month of each season the validation period
-covers (2024-09-03 to 2025-06-11, so no summer). Each day is one 24 h forecast issued at 00:00
+    validation_all_provinces   the 12:00 value of every day on one unbroken axis per province;
+    validation_<province>      every daylight hour of every day, running on over nine lines.
+
+Each day is one 24 h forecast issued at 00:00
 local solar time. The conformal factors were FITTED on this same period, so the corrected interval
 covers about 95% here by construction; the independent check is the test period (script 21).
 
@@ -37,12 +39,13 @@ from merve_solar.config import CITIES, CITY_TO_ID, OUTPUTS_DIR
 
 FINAL_DIR = OUTPUTS_DIR / "final_reference"
 FIG_DIR = FINAL_DIR / "figures" / "shown in the paper" / "validation"
-DAYS_CSV = FINAL_DIR / "validation_example_days.csv"
+DAYS_CSV = FINAL_DIR / "validation_days.csv"
 STATS_CSV = FINAL_DIR / "validation_interval_stats.csv"
 LOOKBACK = 24
-WEEKS = {"Autumn": "2024-10-15", "Winter": "2025-01-15", "Spring": "2025-04-15"}
-N_DAYS, N_DAYS_ALL = 7, 3
-Y_TOP = 1240
+MIDDAY = 12
+FIRST_HOUR, LAST_HOUR = 4, 20   # hours drawn per day; every daylight hour lies inside
+LINE_DAYS = 31                  # 279 days = nine full lines
+Y_TOP = 1300
 
 INK, INK_2, HAIRLINE = "#191919", "#666666", "#e8e8e8"
 CONFORMAL, MC, LINE, OBSERVED = "#cfe3fc", "#86b9f3", "#1757ac", "#e65a10"
@@ -71,20 +74,21 @@ def extract(metrics_dir: Path) -> None:
               "conformal_upper": mean + k * (z["upper"] - mean)}
 
     issue = pd.to_datetime(z["window_start"], unit="h") + pd.Timedelta(hours=LOOKBACK)
-    rows = []
-    for season, first in WEEKS.items():
-        for city in CITIES:
-            for n, date in enumerate(pd.date_range(first, periods=N_DAYS)):
-                hit = np.flatnonzero((z["city_id"] == CITY_TO_ID[city]) & (issue == date))
-                if len(hit) != 1:
-                    raise RuntimeError(f"{city} {date}: {len(hit)} forecasts, expected 1")
-                i = hit[0]
-                rows.append(pd.DataFrame({
-                    "season": season, "city": city, "day": n,
-                    "hour": pd.date_range(date, periods=24, freq="h"), "daylight": day[i],
-                    "observed": y[i], "predicted": mean[i],
-                    **{name: v[i] for name, v in limits.items()}}))
-    pd.concat(rows).to_csv(DAYS_CSV, index=False, float_format="%.3f")
+    keep = issue.hour == 0
+    n_days = pd.Series(issue[keep]).groupby(z["city_id"][keep]).agg(["nunique", "size", "min", "max"])
+    span = (n_days["max"] - n_days["min"]).dt.days + 1
+    if not (n_days["nunique"].eq(span) & n_days["size"].eq(span)).all() or span.nunique() != 1:
+        raise RuntimeError(f"days missing or repeated:\n{n_days}")
+    name_of = {i: c for c, i in CITY_TO_ID.items()}
+    days = pd.DataFrame({
+        "city": np.repeat([name_of[i] for i in z["city_id"][keep]], 24),
+        "hour": (issue[keep].to_numpy()[:, None] + np.arange(24) * np.timedelta64(1, "h")).ravel(),
+        "daylight": day[keep].ravel(), "observed": y[keep].ravel(), "predicted": mean[keep].ravel(),
+        **{name: v[keep].ravel() for name, v in limits.items()}})
+    outside = ~days["hour"].dt.hour.between(FIRST_HOUR, LAST_HOUR)
+    if days.loc[outside, "daylight"].any():
+        raise RuntimeError("a daylight hour falls outside the hours drawn")
+    days[~outside].to_csv(DAYS_CSV, index=False, float_format="%.2f")
 
     stats = []
     for name in ["All provinces", *CITIES]:
@@ -98,30 +102,23 @@ def extract(metrics_dir: Path) -> None:
     pd.DataFrame(stats).to_csv(STATS_CSV, index=False, float_format="%.5f")
 
 
-def draw(ax, block: pd.DataFrame, n_days: int, dot: float) -> None:
-    block = block[block["day"] < n_days]
-    x = block["day"] + block["hour"].dt.hour / 24
+def draw(ax, x, block: pd.DataFrame, dot: float, line: float) -> None:
     ax.fill_between(x, block["conformal_lower"], block["conformal_upper"], color=CONFORMAL, lw=0)
     ax.fill_between(x, block["mc_lower"], block["mc_upper"], color=MC, lw=0)
-    ax.plot(x, block["predicted"], color=LINE, lw=1.5, solid_joinstyle="round")
-    # Night values are zero by definition; dots there would only hide the baseline.
-    seen = block["daylight"]
-    ax.plot(x[seen], block.loc[seen, "observed"], ls="", marker="o", ms=dot, color=OBSERVED,
-            mec="white", mew=0.45, clip_on=False, zorder=5)
-    ax.set_xlim(0, n_days)
+    ax.plot(x, block["predicted"], color=LINE, lw=line, solid_joinstyle="round")
+    seen = block["daylight"].to_numpy()
+    ax.plot(x[seen], block["observed"].to_numpy()[seen], ls="", marker="o", ms=dot, color=OBSERVED,
+            mec="white", mew=0.2, zorder=5)
     ax.set_ylim(0, Y_TOP)
-    ax.set_yticks([0, 400, 800, 1200])
-    ax.yaxis.grid(True, color=HAIRLINE, lw=0.7)
+    ax.yaxis.grid(True, color=HAIRLINE, lw=0.6)
     ax.set_axisbelow(True)
-    dates = block.groupby("day")["hour"].first()
-    ax.set_xticks(np.arange(n_days) + 0.5, [f"{d.day} {d:%b}" for d in dates])
 
 
-def header(fig, title: str, stats: pd.Series, height: float, left: float) -> None:
+def header(fig, title: str, what: str, stats: pd.Series, height: float, left: float) -> None:
     def at(inches):
         return 1 - inches / height
     fig.text(left, at(0.12), title, fontsize=15, fontweight="bold", va="top")
-    fig.text(left, at(0.42), "Predicted and observed solar irradiance (W/m²), validation period",
+    fig.text(left, at(0.42), what,
              fontsize=9, color=INK_2, va="top")
     fig.legend(handles=[
         Line2D([], [], ls="", marker="o", ms=5, color=OBSERVED, mec="white", mew=0.5,
@@ -144,39 +141,45 @@ def save(fig, name: str) -> None:
 
 
 def figure_province(d: pd.DataFrame, city: str, stats: pd.Series) -> None:
-    width, height, left = 7.2, 6.4, 0.065
-    with plt.rc_context(RC):
-        fig, axes = plt.subplots(len(WEEKS), 1, figsize=(width, height), sharey=True)
-        fig.subplots_adjust(left=left, right=0.985, top=1 - 1.25 / height, bottom=0.045, hspace=0.42)
-        for ax, (season, first) in zip(axes, WEEKS.items()):
-            draw(ax, d[(d["season"] == season) & (d["city"] == city)], N_DAYS, 4.2)
-            start = pd.Timestamp(first)
-            name = ax.text(0, 1.06, season, transform=ax.transAxes, fontsize=10, fontweight="bold")
-            ax.annotate(f"  {start.day}–{start.day + N_DAYS - 1} {start:%B %Y}", (1, 0),
-                        xycoords=name, fontsize=9, color=INK_2, va="bottom")
-        header(fig, city, stats, height, left)
+    width, height, left = 7.2, 9.6, 0.06
+    d = d[d["city"] == city]
+    day = (d["hour"].dt.normalize() - d["hour"].dt.normalize().min()).dt.days.to_numpy()
+    slot = LAST_HOUR - FIRST_HOUR + 1
+    n_lines = -(-(day.max() + 1) // LINE_DAYS)
+    with plt.rc_context({**RC, "xtick.labelsize": 6.5, "ytick.labelsize": 6.5}):
+        fig, axes = plt.subplots(n_lines, 1, figsize=(width, height), sharey=True)
+        fig.subplots_adjust(left=left, right=0.99, top=1 - 1.1 / height, bottom=0.025, hspace=0.27)
+        for i, ax in enumerate(axes):
+            on = day // LINE_DAYS == i
+            block = d[on]
+            x = day[on] % LINE_DAYS + (block["hour"].dt.hour.to_numpy() - FIRST_HOUR + 0.5) / slot
+            draw(ax, x, block, 2.1, 0.9)
+            ax.set_xlim(0, LINE_DAYS)
+            ax.set_yticks([0, 500, 1000])
+            dates = pd.date_range(block["hour"].min().normalize(), periods=LINE_DAYS)
+            ax.set_xticks(np.arange(0, LINE_DAYS, 2) + 0.5, [f"{t.day} {t:%b}" for t in dates[::2]])
+        header(fig, city, "Predicted and observed solar irradiance (W/m²), every daylight hour of "
+               "the validation period (nights left out)", stats, height, left)
         save(fig, f"validation_{city}")
 
 
 def figure_all(d: pd.DataFrame, stats: pd.Series) -> None:
-    width, height, left = 7.2, 8.2, 0.098
+    width, height, left = 7.2, 8.6, 0.06
+    d = d[d["hour"].dt.hour == MIDDAY]
     with plt.rc_context(RC):
-        fig, axes = plt.subplots(len(CITIES), len(WEEKS), figsize=(width, height), sharey=True)
-        fig.subplots_adjust(left=left, right=0.985, top=1 - 1.3 / height, bottom=0.035,
-                            hspace=0.3, wspace=0.07)
-        for i, city in enumerate(CITIES):
-            for j, (season, first) in enumerate(WEEKS.items()):
-                ax = axes[i, j]
-                draw(ax, d[(d["season"] == season) & (d["city"] == city)], N_DAYS_ALL, 3.4)
-                if i == 0:
-                    name = ax.text(0, 1.08, season, transform=ax.transAxes, fontsize=10,
-                                   fontweight="bold")
-                    ax.annotate(f"  {pd.Timestamp(first).year}", (1, 0), xycoords=name, fontsize=9,
-                                color=INK_2, va="bottom")
-            box = axes[i, 0].get_position()
-            fig.text(0.012, (box.y0 + box.y1) / 2, city, fontsize=10, fontweight="bold",
-                     rotation=90, va="center")
-        header(fig, "All provinces", stats, height, 0.012)
+        fig, axes = plt.subplots(len(CITIES), 1, figsize=(width, height), sharey=True)
+        fig.subplots_adjust(left=left, right=0.985, top=1 - 1.35 / height, bottom=0.03, hspace=0.36)
+        for ax, city in zip(axes, CITIES):
+            block = d[d["city"] == city]
+            date = block["hour"].dt.normalize()
+            draw(ax, date.to_numpy(), block, 2.9, 1.1)
+            ax.set_xlim(date.min(), date.max())
+            ax.set_yticks([0, 400, 800, 1200])
+            months = pd.date_range(date.min(), date.max(), freq="MS")
+            ax.set_xticks(months, [f"{m:%b %Y}" if m.month in (1, 10) else f"{m:%b}" for m in months])
+            ax.text(0, 1.04, city, transform=ax.transAxes, fontsize=10, fontweight="bold")
+        header(fig, "All provinces", "Predicted and observed solar irradiance (W/m²) at 12:00 local "
+               "solar time, every day of the validation period", stats, height, left)
         save(fig, "validation_all_provinces")
 
 
