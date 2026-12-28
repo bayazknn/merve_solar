@@ -83,23 +83,24 @@ An **arm** is one version of the model. Each arm changes the final method only i
 here; everything else (network layers, input variables, training settings, test period) stays the
 same.
 
-| Arm | Trained on | How it makes the forecast | Difference from the final method |
-|---|---|---|---|
-| **Final method** (shared, MC-Dropout) | All five provinces together: one shared model | 6 networks, each run 100 times with dropout **on** = 600 values per hour | None: this is the reference |
-| Per province, MC-Dropout | Each province separately: five models, each tested on its own province | Same as the final method: 600 values per hour | Training data only |
-| Shared, normal dropout | All five provinces together | 6 networks, each run once with dropout **off** = 6 values per hour | No MC-Dropout |
-| Per province, normal dropout | Each province separately | 6 networks per province, each run once with dropout off = 6 values per hour | Training data, and no MC-Dropout |
-| **Plain LSTM benchmark**, shared | All five provinces together | 1 network, run once with dropout off = 1 value per hour, so no 95% range | No ensemble, no MC-Dropout, no conformal correction |
-| Plain LSTM benchmark, per province | Each province separately | 1 network per province, run once with dropout off = 1 value per hour, so no 95% range | Training data, and no ensemble, MC-Dropout or conformal correction |
-| Shared, MC-Dropout, daylight-only loss | All five provinces together | Same as the final method: 600 values per hour | In training, errors are counted only for hours with the sun above the horizon. The input still includes the night hours |
-| Shared, MC-Dropout, no province code | All five provinces together | Same as the final method: 600 values per hour | The model is not told which province the data come from |
+| Arm | Trained on | Bootstrap | How it makes the forecast | Difference from the final method |
+|---|---|---|---|---|
+| **Final method** (shared, MC-Dropout) | All five provinces together: one shared model | Yes: 6 networks | 6 networks, each run 100 times with dropout **on** = 600 values per hour | None: this is the reference |
+| Per province, MC-Dropout | Each province separately: five models, each tested on its own province | Yes: 6 networks | Same as the final method: 600 values per hour | Training data only |
+| Shared, normal dropout | All five provinces together | Yes: 6 networks | 6 networks, each run once with dropout **off** = 6 values per hour | No MC-Dropout |
+| Per province, normal dropout | Each province separately | Yes: 6 networks | 6 networks per province, each run once with dropout off = 6 values per hour | Training data, and no MC-Dropout |
+| **Plain LSTM benchmark**, shared | All five provinces together | No: 1 network, all training data | 1 network, run once with dropout off = 1 value per hour, so no 95% range | No bootstrap ensemble, no MC-Dropout, no conformal correction |
+| Plain LSTM benchmark, per province | Each province separately | No: 1 network, all training data | 1 network per province, run once with dropout off = 1 value per hour, so no 95% range | Training data, and no bootstrap ensemble, MC-Dropout or conformal correction |
+| Shared, MC-Dropout, daylight-only loss | All five provinces together | Yes: 6 networks | Same as the final method: 600 values per hour | In training, errors are counted only for hours with the sun above the horizon. The input still includes the night hours |
+| Shared, MC-Dropout, no province code | All five provinces together | Yes: 6 networks | Same as the final method: 600 values per hour | The model is not told which province the data come from |
 
 - **Shared** and **per province** say which data a model is trained on. Every arm is tested on the
   same hours of all five provinces.
 - **MC-Dropout** and **normal dropout** differ only when forecasting. In training, dropout is on in
   every arm.
-- **The 6 networks** of an ensemble are each trained on a different resample of the training data.
-  The single network of the plain LSTM is trained on all of the training data, without resampling.
+- **Bootstrap** means that each of the 6 networks is trained on its own random resample of the
+  training data, drawn in blocks of one week. All arms use it except the two plain LSTM benchmarks,
+  whose single network is trained on all of the training data, without resampling.
 
 The results below are for the test year, daylight hours, mean ± sd over seeds.
 
