@@ -52,7 +52,7 @@ LOOKBACK = 24
 PERIODS = {"Winter": "2026-01-15", "Summer": "2025-07-15"}
 N_DAYS = 4
 BIN = 25
-ORANGE = "#eb6834"
+OBSERVED = "#e65a10"  # as in script 22
 OUTER, INNER = "#d6e5f7", "#8fbaec"
 ALL = "All provinces"
 
@@ -110,7 +110,8 @@ def figure_days(d: pd.DataFrame) -> None:
                 ax.fill_between(x, block["final_lower"], block["final_upper"], color=OUTER, lw=0)
                 ax.fill_between(x, block["mc_lower"], block["mc_upper"], color=INNER, lw=0)
                 ax.plot(x, block["predicted"], color="#184f95", lw=1.2)
-                ax.plot(x, block["observed"], color=ORANGE, lw=0, marker="o", ms=2.2)
+                # Broken at night, where both lines are zero and would only cover each other.
+                ax.plot(x, block["observed"].where(block["daylight"]), color=OBSERVED, lw=1.2)
                 ax.set_ylim(0, 1300)
                 ax.set_yticks([0, 400, 800, 1200])
                 start = x.iloc[0]
@@ -125,7 +126,7 @@ def figure_days(d: pd.DataFrame) -> None:
                              f"({start.year})")
         fig.supylabel("ALLSKY_SFC_SW_DWN (W/m²)", color=ps.INK_SECONDARY)
         fig.supxlabel("Date (ticks at 00:00 local solar time)", color=ps.INK_SECONDARY)
-        fig.legend(handles=[Line2D([], [], color=ORANGE, lw=0, marker="o", ms=3, label="observed"),
+        fig.legend(handles=[Line2D([], [], color=OBSERVED, lw=1.2, label="observed"),
                             Line2D([], [], color="#184f95", lw=1.2, label="predicted (mean)"),
                             Patch(color=INNER, label="95% interval from MC-Dropout"),
                             Patch(color=OUTER, label="95% interval after conformal correction")],
