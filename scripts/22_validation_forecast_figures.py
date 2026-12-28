@@ -114,7 +114,8 @@ def draw(ax, x, block: pd.DataFrame, dot: float, line: float) -> None:
     ax.set_axisbelow(True)
 
 
-def header(fig, title: str, what: str, stats: pd.Series, height: float, left: float) -> None:
+def header(fig, title: str, what: str, stats: pd.Series, height: float, left: float,
+           hours: str = "all daylight hours") -> None:
     def at(inches):
         return 1 - inches / height
     fig.text(left, at(0.12), title, fontsize=15, fontweight="bold", va="top")
@@ -130,7 +131,7 @@ def header(fig, title: str, what: str, stats: pd.Series, height: float, left: fl
                                      f"{100 * stats['CP_conformal']:.0f}%)")],
         loc="upper left", bbox_to_anchor=(left, at(0.64)), ncols=4, frameon=False, fontsize=8,
         borderaxespad=0, borderpad=0, handlelength=1.4, handletextpad=0.5, columnspacing=1.5)
-    fig.text(left, at(0.85), "Percentages: share of all daylight hours of the validation period whose "
+    fig.text(left, at(0.85), f"Percentages: share of {hours} of the validation period whose "
              "observed value lies inside the interval.", fontsize=7.5, color=INK_2, va="top")
 
 
@@ -163,9 +164,12 @@ def figure_province(d: pd.DataFrame, city: str, stats: pd.Series) -> None:
         save(fig, f"validation_{city}")
 
 
-def figure_all(d: pd.DataFrame, stats: pd.Series) -> None:
+def figure_all(d: pd.DataFrame) -> None:
     width, height, left = 7.2, 8.6, 0.06
     d = d[d["hour"].dt.hour == MIDDAY]
+    # Coverage of the points drawn: at midday it is lower than over all daylight hours.
+    stats = pd.Series({f"CP_{name}": d["observed"].between(d[f"{key}_lower"], d[f"{key}_upper"]).mean()
+                       for name, key in (("mc_dropout", "mc"), ("conformal", "conformal"))})
     with plt.rc_context(RC):
         fig, axes = plt.subplots(len(CITIES), 1, figsize=(width, height), sharey=True)
         fig.subplots_adjust(left=left, right=0.985, top=1 - 1.35 / height, bottom=0.03, hspace=0.36)
@@ -179,7 +183,8 @@ def figure_all(d: pd.DataFrame, stats: pd.Series) -> None:
             ax.set_xticks(months, [f"{m:%b %Y}" if m.month in (1, 10) else f"{m:%b}" for m in months])
             ax.text(0, 1.04, city, transform=ax.transAxes, fontsize=10, fontweight="bold")
         header(fig, "All provinces", "Predicted and observed solar irradiance (W/m²) at 12:00 local "
-               "solar time, every day of the validation period", stats, height, left)
+               "solar time, every day of the validation period", stats, height, left,
+               hours="the 12:00 values")
         save(fig, "validation_all_provinces")
 
 
@@ -193,7 +198,7 @@ def main():
     FIG_DIR.mkdir(parents=True, exist_ok=True)
     days = pd.read_csv(DAYS_CSV, parse_dates=["hour"])
     stats = pd.read_csv(STATS_CSV).set_index("group")
-    figure_all(days, stats.loc["All provinces"])
+    figure_all(days)
     for city in CITIES:
         figure_province(days, city, stats.loc[city])
     print(f"wrote 6 charts to {FIG_DIR}")
