@@ -408,19 +408,19 @@ training, 33,515 validation and 45,795 test windows.
 ## 6. Network architecture
 
 The network takes one window and the identity of its site and returns the 24 standardised
-forecasts of Eq. 1. It has three parts, shown in Figure 4: a site embedding, a recurrent encoder
-of two stacked LSTM layers, and a fully connected output head.
+forecasts of Eq. 1. It has three parts, shown in Figure 4a: a site embedding, a recurrent encoder
+of one LSTM layer, and a fully connected output head.
 
-![Network architecture and site embedding](outputs/methodology/figures/network_architecture.png)
+![Final network architecture and uncertainty layer](outputs/methodology/figures/final_architecture.png)
 
 **Figure 4.** (a) Network architecture. Each of the 24 input hours carries 13 standardised
-features (blue) and the 4-value embedding of the site (purple). Two stacked LSTM layers read the
-hours in order, each passing its state from one hour to the next (grey arrows). The hidden state
-of the second layer at the last input hour *t* summarises the window and is passed to a dense
-layer and a linear layer with one output per horizon step. Dropout (red) is applied between the
-LSTM layers, to the summary state and after the dense layer, and is kept active at prediction
-time. (b) The site embedding is a one-hot code of the site multiplied by a learned 5 × 4
-table, which selects that site's row; values shown are those of network 1 of the reference run.
+features (blue) and the 4-value embedding of the site (purple). One LSTM layer reads
+the hours in order, passing its state from one hour to the next. Its hidden state at the last
+input hour *t* summarises the window and is passed to a dense layer and a linear layer with one
+output per horizon step. Dropout (red) is applied to the summary state and after the dense layer,
+and is kept active at prediction time. (b) The uncertainty layer built around this network: a
+bootstrap ensemble with MC Dropout, pooling, the night constraint and conformal scaling
+(Sections 8 and 9).
 
 ### 6.1 Site embedding
 
@@ -433,8 +433,8 @@ identity is a category, not a quantity, and the way it is encoded matters:
   1 (Rize = (0, 0, 0, 1, 0)). Every site is then equally distant from every other, which is
   neutral but carries no information about which sites behave alike.
 - **An embedding**, used here, is a one-hot code followed by a learned table. Multiplying the
-  one-hot vector by a 5 × 4 table **E** simply picks out one row of the table (Figure 4b), so
-  each site is represented by four real numbers,
+  one-hot vector by a 5 × 4 table **E** simply picks out one row of the table, so each site
+  is represented by four real numbers,
   **e**<sub>*s*</sub> = **E**<sub>*s*,·</sub> ∈ ℝ<sup>4</sup>.
 
 The embedding is therefore an encoding of the site, like one-hot encoding, with one difference:
@@ -454,7 +454,7 @@ example, can carry a different signal about tomorrow's cloud in humid, coastal R
 continental Van.
 
 Three properties follow. First, the individual numbers of **E** have no physical meaning: each
-of the eight networks learns its own table, and any rotation of it would serve equally well, so
+of the six networks learns its own table, and any rotation of it would serve equally well, so
 only the differences between sites' rows are informative. Second, the embedding is the only
 site-specific part of the network; all other weights are shared by the five sites, which is what
 allows information to transfer between climates. Third, the network has a row only for the five
@@ -468,15 +468,21 @@ states, from each hour to the next. At every hour it combines the new input with
 through learned gates that decide what to keep, what to forget and what to pass on. After the
 last input hour *t* the hidden state is a learned summary of the whole 24-hour window.
 
-The encoder stacks two LSTM layers of 64 hidden units each. The first reads the 17 inputs of
-each hour; the second reads the hidden states of the first, hour by hour. Dropout (rate
-*p* = 0.3) is applied to the signal passed from the first layer to the second. Only the hidden
-state of the second layer at hour *t*, a vector of 64 values, is passed on.
+The encoder is a single LSTM layer of 256 hidden units that reads the 17 inputs of each hour. Only
+its hidden state at hour *t*, a vector of 256 values, is passed on. No dropout is applied inside
+the encoder.
+
+Depth and width were selected on the validation period. One layer gave a lower RMSE than two or
+three at every width compared (32, 64 and 128 units). The deeper networks also had dropout
+(*p* = 0.3) between their layers, so this comparison does not separate the effect of depth from
+that of the additional dropout. At one layer, the error fell with every doubling of the width from
+32 to 256 units, by a smaller amount each time. The width of 256 is the largest one tried and was
+limited by computing cost, so it is not claimed to be an optimum.
 
 ### 6.3 Output head
 
-The 64-value summary goes through dropout (*p* = 0.3), a fully connected layer of 32 units with
-ReLU activation, dropout again (*p* = 0.3), and a linear layer with 24 outputs, one per horizon
+The 256-value summary goes through dropout (*p* = 0.2), a fully connected layer of 128 units with
+ReLU activation, dropout again (*p* = 0.2), and a linear layer with 24 outputs, one per horizon
 step. The outputs are standardised irradiance, transformed back to W/m² after prediction
 (Section 5). The final layer has no activation, so the outputs are not constrained to be
 non-negative; Sections 7.1 and 9 deal with negative values.
@@ -486,15 +492,14 @@ non-negative; Sections 7.1 and 9 deal with negative values.
 | Layer | Input → output | Parameters |
 |---|---|---|
 | Site embedding | site → 4 | 20 |
-| LSTM layer 1 | 24 × 17 → 24 × 64 | 21,248 |
-| LSTM layer 2 | 24 × 64 → 64 (last hour) | 33,280 |
-| Dense + ReLU | 64 → 32 | 2,080 |
-| Linear output | 32 → 24 | 792 |
-| **Total** | | **57,420** |
+| LSTM layer | 24 × 17 → 256 (last hour) | 281,600 |
+| Dense + ReLU | 256 → 128 | 32,896 |
+| Linear output | 128 → 24 | 3,096 |
+| **Total** | | **317,612** |
 
 The network contains no batch normalisation, because MC Dropout runs the network in training
 mode at prediction time, where batch normalisation would use the statistics of the prediction
-batch rather than fixed ones. Dropout, at the three positions above, is therefore the only
+batch rather than fixed ones. Dropout, at the two positions above, is therefore the only
 source of randomness at prediction time.
 
 ## 7. Training
