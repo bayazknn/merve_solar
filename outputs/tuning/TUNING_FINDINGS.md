@@ -739,7 +739,7 @@ epoch cap). Source: `outputs/final_reference/final_{seeds,by_city,by_horizon}.cs
 | RMSE (W/m²) | 85.92 ± 0.09 | same | 88.33 ± 0.21 |
 | MAE (W/m²) | 58.16 ± 0.47 | same | 61.37 ± 0.47 |
 | R² | 0.906 ± 0.000 | same | 0.878 ± 0.001 |
-| CP (target 0.95) | **0.953 ± 0.001** | 0.819 ± 0.004 | 0.795 ± 0.006 |
+| CP (target 0.95) | **0.952 ± 0.001** | 0.819 ± 0.004 | 0.795 ± 0.006 |
 | MPIW (W/m²) | 339.5 ± 1.2 | 192.0 ± 0.7 | n/a |
 | PINW | 0.329 ± 0.001 | n/a | 0.173 ± 0.001 |
 | CRPS (W/m²) | 43.47 ± 0.10 | not written by the run | 46.07 ± 0.30 |
@@ -774,7 +774,7 @@ Seed sd of province CP is 0.001 to 0.003 and of province CRPS 0.12 to 0.32.
 All 24 steps: corrected CP between 0.950 and 0.957.
 
 **What the final reference shows:**
-- **The conformal layer transfers to the test year.** Aggregate CP is 0.953, and every horizon
+- **The conformal layer transfers to the test year.** Aggregate CP is 0.952, and every horizon
   step is within 0.007 of nominal, against uncorrected coverage that falls from 0.955 at
   step 1 to 0.77 at step 24. The cross-fitted validation check predicted this: a worst-step
   gap of 0.004 there, 0.007 here.
@@ -803,7 +803,7 @@ All 24 steps: corrected CP between 0.950 and 0.957.
   every tuning stage. It is the main candidate for the per-province and transfer ablations.
 
 **Reading the metrics.**
-- CP 0.953 means 95.3% of daylight test hours fell inside their 95% interval. That is the
+- CP 0.952 means 95.2% of daylight test hours fell inside their 95% interval. That is the
   target, so the intervals are honest on aggregate.
 - PINW 0.33 means the average interval spans a third of the observed irradiance range. It is
   wide because the model's 24 h errors are large, and the conformal layer widens intervals

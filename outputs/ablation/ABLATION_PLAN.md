@@ -82,7 +82,7 @@ input: 24 hours x (13 weather variables + 4-number province code) = 24 x 17
 | RMSE | 85.92 ± 0.09 W/m² |
 | MAE | 58.16 ± 0.47 W/m² |
 | R² | 0.906 |
-| Coverage of the 95% range (CP) | **0.953** (0.819 without the correction) |
+| Coverage of the 95% range (CP) | **0.952** (0.819 without the correction) |
 | Range width (MPIW) | 339.5 W/m² (192.0 without the correction) |
 | PINW | 0.329 |
 | CRPS | 43.47 ± 0.10 W/m² |

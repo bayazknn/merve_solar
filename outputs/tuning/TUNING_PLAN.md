@@ -11,7 +11,7 @@ in `TUNING_FINDINGS.md`**, backed by the `<stage>_*.csv` tables next to this fil
 **As of 2026-10-30 (after the final-reference pull): tuning is complete and the reference row
 exists.** The frozen configuration is lookback 24 h, 256 × 1, dropout 0.2, learning rate 5e-4,
 patience 5, block 168 h, B = 6, T = 100 and conformal mode `city_horizon`. `final_reference`
-(seeds 42 to 46) gives test daylight CP 0.953 ± 0.001, CRPS 43.47 ± 0.10 and RMSE
+(seeds 42 to 46) gives test daylight CP 0.952 ± 0.001, CRPS 43.47 ± 0.10 and RMSE
 85.92 ± 0.09 W/m² (`TUNING_FINDINGS.md`, Final reference). The ablation programme is next.
 
 | Stage | Group | State | Decision |
@@ -25,7 +25,7 @@ patience 5, block 168 h, B = 6, T = 100 and conformal mode `city_horizon`. `fina
 | S4 block length | `tune_s4_block` | Done (12 runs at B=8, MPS, 2 shards); findings final | **168 h** (incumbent kept; all blocks within 0.15 W/m² CRPS) |
 | S5 ensemble size, MC passes | `tune_s5_ensemble` | Done (3 runs at B=16, curves, MPS, 3 shards); findings final | **B = 6, T = 100** (B by the rule; T raised from the rule's 50 for stable interval endpoints) |
 | Conformal mode | (`16_conformal_check.py` on the S5 runs) | Check done (3 seeds, validation only, MPS); findings final | **city_horizon** (`FINAL_CONFORMAL_MODE`); smoke run of the path passed |
-| Final | `final_reference` | Done (5 runs at B=6, T=100, city_horizon, seeds 42 to 46, MPS, 3 shards); report `scripts/17_final_reference_report.py` | reference row: test daylight CP 0.953, CRPS 43.47 |
+| Final | `final_reference` | Done (5 runs at B=6, T=100, city_horizon, seeds 42 to 46, MPS, 3 shards); report `scripts/17_final_reference_report.py` | reference row: test daylight CP 0.952, CRPS 43.47 |
 
 Findings for every stage, with per-province tables and robustness checks: `TUNING_FINDINGS.md`.
 
