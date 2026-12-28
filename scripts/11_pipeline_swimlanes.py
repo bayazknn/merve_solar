@@ -6,9 +6,9 @@ Writes outputs/methodology/figures/pipeline_swimlanes.{png,pdf}.
 
 Lanes are the training, validation and test periods, rows are pipeline phases, so the figure
 shows which period every step touches: the scaler and the bootstrap see training rows only, the
-validation period drives early stopping and (optionally) the conformal factor, and the test
-period is only ever predicted and scored. Counts shown (B = 8, M = 100, split proportions) are
-the ExperimentConfig defaults; dashed boxes are the optional conformal layer.
+validation period drives early stopping and the conformal factor, and the test period is only ever
+predicted and scored. Counts shown (B = 6, M = 100, split proportions) are those of the final
+reference (final_s42).
 """
 import sys
 from pathlib import Path
@@ -140,12 +140,12 @@ def build_figure():
     ax.add_patch(loop)
     # The validation arrow runs down the lane's left half so this label has the right half.
     val_arrow_x = _cx(1) - 0.5
-    ax.text(_cx(1) + 0.2, 4.4, "repeated for b = 1, …, B\n(B = 8), one network each",
+    ax.text(_cx(1) + 0.2, 4.4, "repeated for b = 1, …, B\n(B = 6), one network each",
             ha="center", va="center", fontsize=6, style="italic", color=ps.INK_SECONDARY,
             linespacing=1.3)
     boot = _box(ax, _cx(0), 4.32, "Moving-block bootstrap\n1-week blocks, per province")
     train = _box(ax, _cx(0), 3.6, "Train LSTM (replicate b)\nAdam · MSE + non-neg. penalty")
-    val = _box(ax, _cx(1), 3.6, "Validation loss\nearly stopping · LR decay")
+    val = _box(ax, _cx(1), 3.6, "Validation loss\nearly stopping")
     _arrow(ax, (pre_tr["x"], pre_tr["bottom"]), (boot["x"], boot["top"]))
     _arrow(ax, (boot["x"], boot["bottom"]), (train["x"], train["top"]))
     _arrow(ax, (val_arrow_x, pre_va["bottom"]), (val_arrow_x, val["top"]))
@@ -153,38 +153,28 @@ def build_figure():
 
     # 4. Prediction with dropout kept active
     nets = _box(ax, _cx(0), 2.6, "B trained networks\ndropout kept on\nat prediction", h=0.72)
-    mc_va = _box(ax, _cx(1), 2.85, "MC Dropout on validation\nM = 100 passes per network",
-                 h=0.4, dashed=True)
+    mc_va = _box(ax, _cx(1), 2.85, "MC Dropout on validation\nM = 100 passes per network", h=0.4)
     mc_te = _box(ax, _cx(2), 2.35, "MC Dropout on test\nM = 100 passes per network", h=0.4)
     _arrow(ax, (train["x"], train["bottom"]), (nets["x"], nets["top"]))
-    _arrow(ax, (nets["right"], 2.85), (mc_va["left"], 2.85), ls=(0, (3, 2)))
+    _arrow(ax, (nets["right"], 2.85), (mc_va["left"], 2.85))
     _arrow(ax, (nets["right"], 2.35), (mc_te["left"], 2.35))
     _arrow(ax, (pre_te["x"], pre_te["bottom"]), (mc_te["x"], mc_te["top"]))
 
-    # 5. Post-processing: pool, back to W/m^2, night clamp, optional conformal rescaling
-    pool = _box(ax, _cx(2), 1.72, "Pool B × M = 800 samples\nback-transform to W/m²\nsun below horizon → 0",
+    # 5. Post-processing: pool, back to W/m^2, night clamp, conformal rescaling
+    pool = _box(ax, _cx(2), 1.72, "Pool B × M = 600 samples\nback-transform to W/m²\nsun below horizon → 0",
                 h=0.5)
-    fit_k = _box(ax, _cx(1), 1.12, "Fit conformal factor k\ntarget coverage 95 %", h=0.38,
-                 dashed=True)
-    rescale = _box(ax, _cx(2), 1.12, "Rescale spread\nx → m + k (x − m)", h=0.38, dashed=True)
+    fit_k = _box(ax, _cx(1), 1.12, "Fit conformal factors k\nper province × forecast hour", h=0.38)
+    rescale = _box(ax, _cx(2), 1.12, "Rescale spread\nx → m + k (x − m)", h=0.38)
     _arrow(ax, (mc_te["x"], mc_te["bottom"]), (pool["x"], pool["top"]))
-    _arrow(ax, (mc_va["x"], mc_va["bottom"]), (fit_k["x"], fit_k["top"]), ls=(0, (3, 2)))
+    _arrow(ax, (mc_va["x"], mc_va["bottom"]), (fit_k["x"], fit_k["top"]))
     _arrow(ax, (pool["x"], pool["bottom"]), (rescale["x"], rescale["top"]))
-    _arrow(ax, (fit_k["right"], 1.12), (rescale["left"], 1.12), ls=(0, (3, 2)))
+    _arrow(ax, (fit_k["right"], 1.12), (rescale["left"], 1.12))
     _label(ax, (fit_k["right"] + rescale["left"]) / 2, 1.15, "k")
 
     # 6. Evaluation
     fc = _box(ax, _cx(2), 0.42, "Forecast\nmean and 2.5–97.5 % interval\nscored on daylight hours",
               h=0.52, accent=True)
     _arrow(ax, (rescale["x"], rescale["bottom"]), (fc["x"], fc["top"]))
-
-    # Legend for the optional layer
-    leg_x, leg_y = _cx(0) - 0.62, 0.42
-    ax.add_patch(FancyBboxPatch((leg_x, leg_y - 0.09), 0.3, 0.18,
-                                boxstyle="round,pad=0,rounding_size=0.03", facecolor=ps.WHITE,
-                                edgecolor=ps.INK_MUTED, lw=0.7, ls=(0, (3, 2))))
-    ax.text(leg_x + 0.38, leg_y, "optional conformal\nrecalibration", fontsize=6,
-            color=ps.INK_SECONDARY, ha="left", va="center", linespacing=1.3)
     return fig
 
 

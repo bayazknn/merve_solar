@@ -26,7 +26,7 @@ The procedure consists of the following stages, each described below. The terms 
 6. Pool these forecasts into a predictive distribution, from which the point forecast, the
    variance decomposition and the 95% prediction interval are derived.
 7. Set forecasts to zero when the sun is below the horizon.
-8. Optionally recalibrate the interval width by split-conformal prediction.
+8. Recalibrate the interval width by split-conformal prediction.
 9. Evaluate on the test period.
 
 Figure 1 shows the same stages arranged by the period of the data each one uses.
@@ -34,9 +34,8 @@ Figure 1 shows the same stages arranged by the period of the data each one uses.
 ![Pipeline swimlanes by data period](outputs/methodology/figures/pipeline_swimlanes.png)
 
 **Figure 1.** The forecasting pipeline, one column per data period. The standardisation and the
-bootstrap use the training period only; the validation period drives early stopping and, when
-used, conformal recalibration; the test period is only predicted and scored. Dashed boxes are the
-optional recalibration step.
+bootstrap use the training period only; the validation period drives early stopping and conformal
+recalibration; the test period is only predicted and scored.
 
 ## 2. Terminology: hours, periods, windows, blocks, replicates and passes
 
@@ -72,8 +71,8 @@ unless stated otherwise.
 | Horizon step *h* | One of the 24 target hours of a window, *h* = 1 being the hour after the origin | 24 per window | Evaluation |
 | Element | One window at one horizon step; the unit every metric is averaged over | 219,816 test elements | Evaluation |
 | Block | ℓ consecutive training windows of one site | ℓ = 168 windows | Bootstrap only |
-| Replicate | A resampled copy of the training windows, assembled from blocks | *B* = 8 | Bootstrap only |
-| Network | One LSTM, trained on one replicate | *B* = 8 | – |
+| Replicate | A resampled copy of the training windows, assembled from blocks | *B* = 6 | Bootstrap only |
+| Network | One LSTM, trained on one replicate | *B* = 6 | – |
 | Pass | One forward run of a network on a window with a fresh random dropout mask | *M* = 100 per network | MC Dropout only |
 
 ### 2.2 Periods
@@ -88,9 +87,8 @@ Each site's hourly series is cut at two dates that are the same for all sites:
 ```
 
 The training period is used to fit the standardisation, to build the bootstrap replicates and
-to train the networks. The validation period is used for early stopping, learning-rate
-scheduling and, when used, conformal recalibration. The test period is used only for
-evaluation.
+to train the networks. The validation period is used to select the model settings, for early
+stopping and for conformal recalibration. The test period is used only for evaluation.
 
 ### 2.3 Windows
 
@@ -161,7 +159,7 @@ one replicate for this site: [block at w_9120][block at w_301][block at w_40007]
 ```
 
 The same is done independently for the other four sites, and the five resampled sets are
-pooled into one replicate. Repeating this *B* = 8 times gives eight replicates, and one network
+pooled into one replicate. Repeating this *B* = 6 times gives six replicates, and one network
 is trained on each.
 
 What the blocks accomplish needs stating precisely. Windows inside a replicate are shuffled
@@ -175,11 +173,11 @@ about 61–65% of the distinct training windows, some of them several times over
 
 ### 2.5 Passes (MC Dropout only)
 
-*Dropout* is a standard training technique: at every training step a random 30% of the
-network's neurons are switched off, so that the network cannot rely too heavily on any single
+*Dropout* is a standard training technique: at every training step a random 20% of the
+neurons at two points of the network (Section 6.3) are switched off, so that the network cannot rely too heavily on any single
 one. Ordinarily dropout is switched off when forecasts are made. MC Dropout keeps it switched
 on. The same trained network is then given the same test window *M* = 100 times, and each time
-a different random 30% of its neurons is switched off, giving 100 slightly different 24-hour
+a different random 20% of these neurons is switched off, giving 100 slightly different 24-hour
 forecasts:
 
 ```
@@ -192,14 +190,12 @@ network 1, same test window, pass 3:    12:00 -> 590 W/m²
 If these forecasts stay close together, what the network has learned about this situation is
 robust; if they scatter, it is not. MC Dropout involves no new data, no resampling and no
 retraining, and it uses no periods or blocks: it runs only at prediction time, on the ordinary
-test windows, each used once and in no particular order. With *B* = 8 networks, every test
-window receives 8 × 100 = 800 forecasts.
+test windows (and, for the recalibration of Section 8.5, the validation windows), each used once
+and in no particular order. With *B* = 6 networks, every window receives 6 × 100 = 600 forecasts.
 
-For each forecast hour, the 800 values are then summarised. The point forecast is their mean,
-and the 95% prediction interval runs from the 2.5th to the 97.5th percentile: the 800 values
-are sorted and the lowest 2.5% and highest 2.5% are cut off. For the example in Figure 3(d),
-12:00 on 17 April 2026 in Ankara, this gives a forecast of 670 W/m² and an interval of
-370–985 W/m².
+For each forecast hour, the 600 values are then summarised. The point forecast is their mean,
+and the 95% prediction interval runs from the 2.5th to the 97.5th percentile: the 600 values
+are sorted and the lowest 2.5% and highest 2.5% are cut off. Figure 3(d) shows an example.
 
 ### 2.6 How the pieces combine
 
@@ -228,16 +224,19 @@ every window and horizon step. Curves are illustrative.
 |---|---|---|
 | What is varied | The training data | The network's active neurons |
 | When | Before training | At prediction time |
-| Which data | Training period only | Test windows (and validation windows, if recalibrating) |
-| How many | 8 replicates, hence 8 networks | 100 passes per network |
+| Which data | Training period only | Test windows, and validation windows for recalibration |
+| How many | 6 replicates, hence 6 networks | 100 passes per network |
 | Question it answers | Would the forecast change with a different training history? | Is this network's forecast stable? |
 
 Both mechanisms measure uncertainty in the model only. Neither represents the natural
 variability of the weather itself, such as a cloud arriving that no model could anticipate, so
 the resulting interval is expected to be too narrow; Section 8.5 describes the correction.
 
-Figure 3 shows the same steps on the real data, using the replicates and trained networks of
-the reference run.
+Figure 3 shows the same steps on the real data, using the replicates and trained networks of an
+earlier run.
+
+**[To be regenerated on the final model: Figure 3 shows an earlier run with 8 networks and
+800 forecasts, before recalibration; the final model has 6 networks and 600 forecasts.]**
 
 ![Sampling of windows, bootstrap blocks and MC Dropout passes](outputs/methodology/figures/sampling_schematic.png)
 
@@ -564,12 +563,11 @@ loss-minimising forecast, as a function of the expected irradiance.
 
 ### 7.3 Optimisation
 
-Optimisation uses Adam with an initial learning rate of 10<sup>−3</sup> and mini-batches of 128
+Optimisation uses Adam with a constant learning rate of 5 × 10<sup>−4</sup> and mini-batches of 128
 windows, reshuffled every epoch. After each epoch the loss of Eq. 3, penalty included, is
-computed on the validation windows with dropout disabled. The learning rate is halved when this
-validation loss has not improved for 7 epochs. Training stops when it has not improved for 10
-epochs, or after 100 epochs, and the weights from the epoch with the lowest validation loss are
-kept. Every network uses the same, unresampled validation windows.
+computed on the validation windows with dropout disabled. Training stops when this
+validation loss has not improved for 5 epochs, with an upper limit of 100 epochs that no network
+reached, and the weights from the epoch with the lowest validation loss are kept. Every network uses the same, unresampled validation windows.
 
 ## 8. Uncertainty quantification
 
@@ -593,12 +591,12 @@ week of forecast origins) is chosen to span the diurnal cycle and the multi-day 
 synoptic weather systems. As in any moving-block bootstrap, windows within ℓ − 1 of either end
 of a site's training series can be drawn by fewer block positions and so appear less often.
 
-Only training windows are resampled. Validation windows are the same for every replicate and are
-used only for early stopping and learning-rate scheduling; test windows take no part in training
-or resampling.
+Only training windows are resampled. Validation windows are the same for every replicate; test windows take no part in training or resampling.
 
-**[To be decided: whether to run a block-length sensitivity analysis (ℓ = 24, 72 and
-168 windows); it has not been run.]**
+The sensitivity to the block length was tested on the validation period with ℓ = 120, 168, 240 and
+336 windows, using ensembles of eight networks and three random seeds. The mean daylight CRPS
+differed by at most 0.15 W/m² from that of ℓ = 168, which is within the variation between seeds, so
+ℓ = 168 was kept. The results are therefore insensitive to the block length within this range.
 
 ### 8.2 Monte Carlo Dropout
 
@@ -610,7 +608,12 @@ every input window receives *B* × *M* stochastic forecasts (Section 2.5):
 
 <p class="eq">ŷ<sup>(b,m)</sup> = f<sub>θ<sub>b</sub></sub>(X, s; <b>z</b><sub>b,m</sub>),&nbsp;&nbsp; b = 1, …, B,&nbsp; m = 1, …, M.<span class="eqn">(6)</span></p>
 
-This study uses *B* = 8 and *M* = 100, giving 800 forecasts for every window and horizon step.
+This study uses *B* = 6 and *M* = 100, giving 600 forecasts for every window and horizon step.
+Ensembles of 4 to 16 networks were compared on the validation period. Six is the smallest number
+whose daylight CRPS was within one between-seed standard deviation of the best combination tried
+(16 networks, 150 passes); the difference was 0.24 W/m², about 0.5%. The number of passes had
+almost no effect on the CRPS, and 100 was chosen so that the interval endpoints are estimated from
+enough forecasts.
 All quantities below are computed separately for each element, i.e. for each window and horizon
 step.
 
@@ -654,14 +657,16 @@ Because the interval is taken from the pooled sample rather than from a Gaussian
 can be asymmetric, which arises naturally when the networks disagree in one direction.
 
 **What the interval states.** For one site, one forecast hour and one issue time, the interval
-is a range of irradiance values, for example 400–1011 W/m² for 12:00 on 7 April 2026 in
-Ankara, forecast at 23:00 the evening before. Its claim is about frequency, not about a single
+is a range of irradiance values, for example 400–1000 W/m² for 12:00 tomorrow in Ankara. Its claim is about frequency, not about a single
 hour: if the intervals are well calibrated, then over many forecasts the observation falls
 inside the interval 95% of the time, below it 2.5% of the time and above it 2.5% of the time.
 Whether one particular interval contains its observation says little; the share of intervals
 that do, over the test period, is what is measured (Section 10.3).
 
-**How to read it.** Figure 6(a) shows four consecutive day-ahead forecasts from the reference
+**[To be regenerated on the final model: the numbers in the rest of this section and in
+Figure 6 come from an earlier run (two LSTM layers of 64 units, 8 networks, no recalibration).]**
+
+**How to read it.** Figure 6(a) shows four consecutive day-ahead forecasts from the earlier
 run, and illustrates four points.
 
 - *Width is the model's uncertainty.* The interval is narrow at dawn and dusk, where irradiance
@@ -694,13 +699,13 @@ so it can be used, for example, to decide how much solar generation to count on 
 reserves. The upper bound bounds the plausible maximum, relevant for curtailment or inverter
 loading. The width flags the hours and days on which the forecast deserves less trust and more
 backup capacity. These readings are valid only to the extent that the coverage matches its
-nominal level: in the reference run the lower bound is crossed in 4.1% of daylight hours rather
+nominal level: in the earlier run the lower bound is crossed in 4.1% of daylight hours rather
 than 2.5% (6.1% at Rize), so it somewhat overstates the generation that can be relied on unless
 the interval is recalibrated (Section 8.5).
 
 ![Day-ahead forecasts with prediction intervals, and where observations fall](outputs/methodology/figures/interval_reading.png)
 
-**Figure 6.** Reading the prediction interval (reference run, test period). (a) Day-ahead
+**Figure 6.** Reading the prediction interval (earlier run, test period). (a) Day-ahead
 forecasts for Ankara, 6–9 April 2026, each day forecast from the window ending at 23:00 the
 evening before: observation (black), point forecast (orange line) and 95% prediction interval
 (shaded). Circled observations fall outside the interval. (b) Share of daylight test elements,
@@ -715,7 +720,7 @@ observation around that mean (aleatoric uncertainty), which in irradiance is dom
 processes that a 24-hour history cannot resolve. The pooled interval is therefore expected to
 cover fewer than 95% of observations.
 
-This can be corrected by split-conformal recalibration on the validation period. The pooled
+This is corrected by split-conformal recalibration on the validation period. The pooled
 forecasts for each element are rescaled about their own mean,
 
 <p class="eq">ŷ<sup>(b,m)</sup> → μ̂ + k (ŷ<sup>(b,m)</sup> − μ̂),<span class="eqn">(13)</span></p>
@@ -729,14 +734,22 @@ smallest factor that would have covered it:
 <p class="eq">r = (y − μ̂) / (U − μ̂) if y ≥ μ̂,&nbsp;&nbsp; r = (μ̂ − y) / (μ̂ − L) otherwise.<span class="eqn">(14)</span></p>
 
 Given *n* scores, *k* is the ⌈(*n* + 1)(1 − α)⌉-th smallest, with α = 0.05. Factors are
-estimated separately for each cell of a grid defined by **[to be decided: the grid, e.g. site
-× season]**; cells with fewer than 200 usable scores fall back to the pooled factor. Night-time
+estimated separately for every combination of site and horizon step, 5 × 24 = 120 factors. A
+combination with fewer than 200 usable scores would fall back to the pooled factor; none did. Night-time
 elements, where forecast and observation are both zero, carry no information about the interval
-width and are excluded from calibration. The reference run reported here uses no recalibration.
+width and are excluded from calibration. The prediction interval of the final model is Eq. 12
+applied to the rescaled forecasts.
 
-Two limitations follow from the data. First, the validation period also serves for early
-stopping, so the calibration data are not entirely independent of training decisions; the
-dependence is weak, because early stopping selects only the epoch. Second, the validation period
+This grid was chosen on the validation period by cross-fitting: factors were estimated on some
+months and scored on the others. Four grids were compared: a single factor, one per horizon step,
+one per site, and one per site and horizon step. The last had the lowest CRPS and the smallest
+coverage errors per site and per horizon step. Both axes are needed because the uncorrected
+coverage differs between sites and falls as the horizon step increases.
+
+Two limitations follow from the data. First, the validation period also serves for
+selecting the model settings and for early stopping, so the calibration data are not independent
+of these decisions, and the coverage guarantee of split-conformal prediction does not hold
+exactly; coverage is therefore verified on the test period. Second, the validation period
 contains no July or August and only the first eleven days of June, so the summer factors are
 extrapolated from the other months.
 
@@ -778,7 +791,7 @@ where ȳ<sub>sub</sub> is the mean observation of the subset.
 
 ### 10.3 Probabilistic metrics
 
-Point metrics judge only the mean of the 800 forecasts. Probabilistic metrics judge the interval
+Point metrics judge only the mean of the 600 forecasts. Probabilistic metrics judge the interval
 and the predictive distribution, along two properties that pull in opposite directions:
 
 - **Calibration**: do the stated probabilities hold? A 95% interval should contain the
@@ -802,11 +815,15 @@ its observation, 1 − α = 0.95 the nominal coverage and *N* the number of elem
 
 where the range in PINW is taken over the subset and the CRPS uses the *S* = *B* × *M* pooled
 forecasts ŷ<sub>*i*</sub><sup>(*j*)</sup> of each element. Table 5 explains each metric and
-gives its daylight value for the reference run.
+gives its daylight value for an earlier run.
 
-**Table 5.** Probabilistic metrics, with the pooled daylight values of the reference run.
+**[To be regenerated on the final model: the values in Table 5, in the CWC and CRPS
+paragraphs below and in Figure 7(c) come from an earlier run (two LSTM layers of 64 units,
+8 networks, no recalibration).]**
 
-| Metric | Question it answers | Ideal | Reference run | Reading |
+**Table 5.** Probabilistic metrics, with the pooled daylight values of the earlier run.
+
+| Metric | Question it answers | Ideal | Earlier run | Reading |
 |---|---|---|---|---|
 | CP (coverage probability) | What share of observations fall inside the interval? | 0.95 | 0.941 | 5.9% of observations missed instead of 5%: the interval is slightly too narrow |
 | Reliability | How far is CP from 0.95? | 0 | 0.008 | Distance only; does not say whether the interval is too narrow or too wide |
@@ -828,7 +845,7 @@ better only if both have CP close to 0.95.
 
 **CWC** combines the two into one number. When CP reaches 0.95 it equals PINW; when CP falls
 short, PINW is multiplied by 1 + exp(50 × shortfall), so every 0.01 of missing coverage multiplies
-the penalty term by e<sup>0.5</sup> ≈ 1.65 (Figure 7c). The reference run's shortfall of 0.0085
+the penalty term by e<sup>0.5</sup> ≈ 1.65 (Figure 7c). The earlier run's shortfall of 0.0085
 gives a factor of 2.53, turning a PINW of 0.377 into a CWC of 0.954. Two consequences follow. CWC
 is dominated by coverage whenever CP < 0.95, so it mostly re-expresses CP; and it jumps at
 CP = 0.95, where the factor drops from 2 to 1, so a run marginally below nominal coverage scores
@@ -837,13 +854,13 @@ the literature, but runs are not ranked on it alone.
 
 **CRPS** (continuous ranked probability score) evaluates the entire predictive distribution, not
 only its 2.5th and 97.5th percentiles. Geometrically, it is the squared distance between the
-cumulative distribution of the 800 forecasts and a step function that jumps from 0 to 1 at the
+cumulative distribution of the 600 forecasts and a step function that jumps from 0 to 1 at the
 observed value (Figure 7b). It is low when much of the forecast probability lies close to what
 happened. The first term of Eq. 17 is the mean absolute error of the individual forecasts; the
 second subtracts half their mean spread, so spread is credited only insofar as it covers the
 error. For a single deterministic forecast the spread is zero and CRPS reduces to the absolute
 error. CRPS is therefore in W/m² and directly comparable with the MAE of a point forecast. In
-the reference run, the daylight CRPS of 53.4 W/m² is lower than the MAE of the model's own point
+the earlier run, the daylight CRPS of 53.4 W/m² is lower than the MAE of the model's own point
 forecast (76.0 W/m²): the distribution carries information that its mean alone does not.
 
 ![Coverage, width, CRPS and CWC illustrated](outputs/methodology/figures/probabilistic_metrics.png)
@@ -854,7 +871,7 @@ illustrative. (b) CRPS for one forecast: the cumulative distribution of 800 fore
 and the observation as a step (black); the CRPS integrates the squared gap between them over all
 irradiance values, here 111 W/m², against an absolute error of the mean of 181 W/m²
 (illustrative). (c) The CWC multiplier applied to PINW as a function of CP; the point marks the
-reference run's daylight CP of 0.941.
+earlier run's daylight CP of 0.941.
 
 **How to use them.** A run is judged in the following order, on daylight hours, and only against
 runs evaluated on the same subset and with the same number of replicates and passes:
@@ -870,12 +887,22 @@ runs evaluated on the same subset and with the same number of replicates and pas
 
 ### 10.4 Benchmarks
 
-**[To be decided: the benchmark methodology will be declared separately.]**
+The benchmark is a plain LSTM: one network with the architecture of Section 6 and the training
+settings of Section 7, with dropout switched off at prediction, no ensemble and no recalibration.
+It uses the same windows, periods and night constraint as the full method. Like each network of the
+ensemble, it is trained on one bootstrap replicate of the training windows. It is run in two forms,
+one network shared by the five sites and one network per site, each with three random seeds.
+
+The benchmark gives a single value per forecast hour and therefore no interval, so CP, MPIW, PINW
+and CWC are not defined for it. It is compared with the full method on RMSE, MAE and R², and on the
+CRPS, which for a single value equals the MAE. Differences between the plain LSTM and the full
+method therefore show what the uncertainty layer adds to the same network.
 
 ## 11. Reproducibility
 
 Each experiment is fully specified by a configuration file and a master random seed. The
 resampling generator is seeded from the master seed, and network *b* is initialised from
 seed + *b*, so the replicates and their initialisations are reproducible. Results are
-reproducible on the same hardware backend; different backends do not agree bit for bit. The
-reference run was trained in PyTorch on an Apple-silicon GPU (MPS backend).
+reproducible on the same hardware backend; different backends do not agree bit for bit. The final
+model was trained in PyTorch on an Apple-silicon GPU (MPS backend), five times with different
+master seeds.
