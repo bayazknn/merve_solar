@@ -102,13 +102,13 @@ def extract(metrics_dir: Path) -> None:
     pd.DataFrame(stats).to_csv(STATS_CSV, index=False, float_format="%.5f")
 
 
-def draw(ax, x, block: pd.DataFrame, dot: float, line: float) -> None:
+def draw(ax, x, block: pd.DataFrame, line: float) -> None:
     ax.fill_between(x, block["conformal_lower"], block["conformal_upper"], color=CONFORMAL, lw=0)
     ax.fill_between(x, block["mc_lower"], block["mc_upper"], color=MC, lw=0)
     ax.plot(x, block["predicted"], color=LINE, lw=line, solid_joinstyle="round")
-    seen = block["daylight"].to_numpy()
-    ax.plot(x[seen], block["observed"].to_numpy()[seen], ls="", marker="o", ms=dot, color=OBSERVED,
-            mec="white", mew=0.2, zorder=5)
+    # Broken at night, where both lines are zero and would only cover each other.
+    ax.plot(x, block["observed"].where(block["daylight"]), color=OBSERVED, lw=line,
+            solid_joinstyle="round", zorder=5)
     ax.set_ylim(0, Y_TOP)
     ax.yaxis.grid(True, color=HAIRLINE, lw=0.6)
     ax.set_axisbelow(True)
@@ -122,8 +122,7 @@ def header(fig, title: str, what: str, stats: pd.Series, height: float, left: fl
     fig.text(left, at(0.42), what,
              fontsize=9, color=INK_2, va="top")
     fig.legend(handles=[
-        Line2D([], [], ls="", marker="o", ms=5, color=OBSERVED, mec="white", mew=0.5,
-               label="Observed"),
+        Line2D([], [], color=OBSERVED, lw=1.8, label="Observed"),
         Line2D([], [], color=LINE, lw=1.8, label="Predicted"),
         Patch(color=MC, label=f"95% interval, MC-Dropout (contains "
                               f"{100 * stats['CP_mc_dropout']:.0f}%)"),
@@ -154,7 +153,7 @@ def figure_province(d: pd.DataFrame, city: str, stats: pd.Series) -> None:
             on = day // LINE_DAYS == i
             block = d[on]
             x = day[on] % LINE_DAYS + (block["hour"].dt.hour.to_numpy() - FIRST_HOUR + 0.5) / slot
-            draw(ax, x, block, 2.1, 0.9)
+            draw(ax, x, block, 0.9)
             ax.set_xlim(0, LINE_DAYS)
             ax.set_yticks([0, 500, 1000])
             dates = pd.date_range(block["hour"].min().normalize(), periods=LINE_DAYS)
@@ -176,7 +175,7 @@ def figure_all(d: pd.DataFrame) -> None:
         for ax, city in zip(axes, CITIES):
             block = d[d["city"] == city]
             date = block["hour"].dt.normalize()
-            draw(ax, date.to_numpy(), block, 2.9, 1.1)
+            draw(ax, date.to_numpy(), block, 1.1)
             ax.set_xlim(date.min(), date.max())
             ax.set_yticks([0, 400, 800, 1200])
             months = pd.date_range(date.min(), date.max(), freq="MS")
