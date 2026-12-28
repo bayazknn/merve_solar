@@ -8,7 +8,7 @@ conformal correction; not in git) and conformal_grid.csv (the correction factors
 taken from it and committed in outputs/final_reference/, so the charts can be redrawn anywhere:
 validation_days.csv and validation_interval_stats.csv.
 
-Six charts (.png, .pdf) in "outputs/final_reference/figures/shown in the paper/validation/", each
+Six charts (.png, .pdf) in "outputs/final_reference/figures/shown in the paper/", each
 covering EVERY day of the validation period, 5 September 2024 to 10 June 2025 (279 days):
 
     validation_all_provinces   the 12:00 value of every day on one unbroken axis per province;
@@ -38,7 +38,7 @@ from matplotlib.patches import Patch
 from merve_solar.config import CITIES, CITY_TO_ID, OUTPUTS_DIR
 
 FINAL_DIR = OUTPUTS_DIR / "final_reference"
-FIG_DIR = FINAL_DIR / "figures" / "shown in the paper" / "validation"
+FIG_DIR = FINAL_DIR / "figures" / "shown in the paper"
 DAYS_CSV = FINAL_DIR / "validation_days.csv"
 STATS_CSV = FINAL_DIR / "validation_interval_stats.csv"
 LOOKBACK = 24

@@ -3,7 +3,7 @@
     uv run python scripts/20_final_result_figures.py
 
 Reads the committed result tables only (no checkpoint, no prediction file) and writes, as .png
-and .pdf, into outputs/final_reference/figures/:
+and .pdf, into "outputs/final_reference/figures/shown in the paper/":
 
     final_by_horizon    error, coverage and interval width against the forecast hour, five
                         provinces pooled (final_by_horizon.csv, mean of 5 seeds);
@@ -31,7 +31,7 @@ from merve_solar import paper_style as ps
 from merve_solar.config import CITIES, OUTPUTS_DIR
 
 FINAL_DIR = OUTPUTS_DIR / "final_reference"
-FIG_DIR = FINAL_DIR / "figures"
+FIG_DIR = FINAL_DIR / "figures" / "shown in the paper"
 BLUE, ORANGE, PURPLE = ps.ACCENT, "#eb6834", "#4a3aa7"
 NOMINAL = 0.95
 
